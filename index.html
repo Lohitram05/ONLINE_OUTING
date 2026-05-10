@@ -6,6 +6,9 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>KIET Hostel Outing Management System</title>
     <link rel="stylesheet" href="styles.css">
+    <!-- Firebase SDK -->
+    <script src="https://www.gstatic.com/firebasejs/9.23.0/firebase-app-compat.js"></script>
+    <script src="https://www.gstatic.com/firebasejs/9.23.0/firebase-database-compat.js"></script>
 </head>
 
 <body>
@@ -536,8 +539,8 @@
         // Generic API Caller
         async function callAPI(action, payload = {}) {
             if (SCRIPT_URL === "YOUR_GOOGLE_APPS_SCRIPT_URL_HERE") {
-                console.log("Mock Mode API Called:", action, payload);
-                return mockAPIResponse(action, payload);
+                console.log("Firebase API Called:", action, payload);
+                return firebaseAPI(action, payload);
             }
 
             try {
@@ -556,163 +559,193 @@
             }
         }
 
-        let savedDB = null;
-        try {
-            savedDB = JSON.parse(localStorage.getItem('kietMockDB'));
-        } catch (e) { }
-
-        let mockDB = {
-            students: (savedDB && savedDB.students) || [],
-            requests: (savedDB && savedDB.requests) || [],
-            messages: (savedDB && savedDB.messages) || [],
-            staff: (savedDB && savedDB.staff) || []
+        // ===== FIREBASE REALTIME DATABASE CONFIGURATION =====
+        // SETUP INSTRUCTIONS:
+        // 1. Go to https://console.firebase.google.com/
+        // 2. Click "Create a project" → enter name (e.g. "kiet-outing-system") → Continue
+        // 3. Disable Google Analytics (optional) → Create Project
+        // 4. In left sidebar: Build → Realtime Database → Create Database → Start in TEST MODE → Enable
+        // 5. Click gear icon ⚙️ → Project settings → scroll to "Your apps" → click Web icon (</>)
+        // 6. Register app (any nickname) → copy the config values below
+        const firebaseConfig = {
+            apiKey: "AIzaSyCYBT_k46VLIUmE918_3D2V7WzVbTZTE-E",
+            authDomain: "kiet-outing-system.firebaseapp.com",
+            databaseURL: "https://kiet-outing-system-default-rtdb.firebaseio.com",
+            projectId: "kiet-outing-system",
+            storageBucket: "kiet-outing-system.firebasestorage.app",
+            messagingSenderId: "926387461635",
+            appId: "1:926387461635:web:2b802e060de75ff5ecb836"
         };
 
-        function saveMockDB() {
-            try {
-                localStorage.setItem('kietMockDB', JSON.stringify(mockDB));
-            } catch (e) {
-                console.warn('LocalStorage not available');
-            }
+        // Initialize Firebase (only when configured)
+        let fbDB = null;
+        function isFirebaseReady() {
+            return firebaseConfig.apiKey !== "YOUR_FIREBASE_API_KEY";
+        }
+        if (isFirebaseReady()) {
+            firebase.initializeApp(firebaseConfig);
+            fbDB = firebase.database();
+            console.log("✅ Firebase connected successfully");
+        } else {
+            console.warn("⚠️ Firebase not configured — please add your config in index.html");
         }
 
-        async function mockAPIResponse(action, payload) {
-            return new Promise(resolve => {
-                setTimeout(() => {
-                    if (action === 'register') {
-                        if (payload.role === 'student') {
-                            if (!payload.email.toLowerCase().endsWith('@kiet.edu.in')) {
-                                return resolve({ success: false, message: "Only KIET official email IDs are allowed to register." });
-                            }
-                            if (payload.rollNo.length < 5) {
-                                return resolve({ success: false, message: "Invalid roll number format." });
-                            }
-                            mockDB.students.push(payload);
-                            saveMockDB();
-                            resolve({ success: true, message: "Student Registration successful" });
-                        } else {
-                            mockDB.staff.push(payload);
-                            saveMockDB();
-                            resolve({ success: true, message: "Staff Registration successful" });
+        // Helper: sanitize string for use as a Firebase key
+        function fbKey(key) {
+            return String(key).replace(/[.#$\[\]\/]/g, '_');
+        }
+
+        // ===== FIREBASE-BACKED API =====
+        async function firebaseAPI(action, payload) {
+            if (!isFirebaseReady() || !fbDB) {
+                alert("⚠️ Firebase is not configured yet!\n\nOpen index.html and replace the firebaseConfig placeholder values with your Firebase project credentials.\n\nSee the SETUP INSTRUCTIONS in the code.");
+                return { success: false, message: "Firebase not configured" };
+            }
+            try {
+                // ---- REGISTER ----
+                if (action === 'register') {
+                    if (payload.role === 'student') {
+                        if (!payload.email.toLowerCase().endsWith('@kiet.edu.in')) {
+                            return { success: false, message: "Only KIET official email IDs are allowed to register." };
                         }
-                    }
-                    else if (action === 'login') {
-                        if (payload.role === 'student') {
-                            const st = mockDB.students.find(s => (s.email || '').trim().toLowerCase() === payload.id.toLowerCase() && (s.password || '').trim() === payload.password);
-                            if (st) resolve({ success: true, data: st });
-                            else resolve({ success: false, message: "Invalid student credentials" });
-                        } else if (['warden', 'floor_incharge', 'hostel_incharge', 'management'].includes(payload.role)) {
-                            const w = mockDB.staff.find(w => w.role === payload.role && ((w.username || '').trim().toLowerCase() === payload.id.toLowerCase() || (w.staffId && w.staffId.trim().toLowerCase() === payload.id.toLowerCase())) && (w.password || '').trim() === payload.password);
-                            if (w) resolve({ success: true, data: { name: w.name, username: w.username, staffId: w.staffId, block: w.block || '', floor: w.floor || '' } });
-                            else if (payload.role === 'management' && ((payload.id === 'ARK' && payload.password === 'ARK') || (payload.id === 'LOHITH RAM' && payload.password === 'LOHITH RAM'))) resolve({ success: true, data: { name: "Super Admin " + payload.id } }); // Default Fallback
-                            else if (payload.id === payload.role && payload.password === 'pass') resolve({ success: true, data: { name: "Demo " + payload.role } }); // Fallback
-                            else resolve({ success: false, message: "Invalid staff/management credentials" });
+                        if (payload.rollNo.length < 5) {
+                            return { success: false, message: "Invalid roll number format." };
                         }
+                        const rollKey = fbKey(payload.rollNo);
+                        const snap = await fbDB.ref('students/' + rollKey).once('value');
+                        if (snap.exists()) return { success: false, message: "Roll Number already registered." };
+                        const all = await fbDB.ref('students').once('value');
+                        let emailTaken = false;
+                        if (all.exists()) all.forEach(c => { if ((c.val().email || '').toLowerCase() === payload.email.toLowerCase()) emailTaken = true; });
+                        if (emailTaken) return { success: false, message: "Email already registered." };
+                        await fbDB.ref('students/' + rollKey).set(payload);
+                        return { success: true, message: "Student Registration successful" };
+                    } else {
+                        const staffKey = fbKey(payload.staffId || payload.username);
+                        const snap = await fbDB.ref('staff/' + staffKey).once('value');
+                        if (snap.exists()) return { success: false, message: "Staff ID already registered." };
+                        const all = await fbDB.ref('staff').once('value');
+                        let userTaken = false;
+                        if (all.exists()) all.forEach(c => { if ((c.val().username || '').toLowerCase() === payload.username.toLowerCase()) userTaken = true; });
+                        if (userTaken) return { success: false, message: "Username already registered." };
+                        await fbDB.ref('staff/' + staffKey).set(payload);
+                        return { success: true, message: "Staff Registration successful" };
                     }
-                    else if (action === 'submitOuting') {
-                        const newReq = {
-                            refNo: "KIET-OUT-" + Math.floor(Math.random() * 10000),
-                            ...payload,
-                            status: "Pending",
-                            approvals: { floor_incharge: 'Pending', warden: 'Pending', hostel_incharge: 'Pending' },
-                            submittedAt: new Date().toISOString()
-                        };
-                        mockDB.requests.push(newReq);
-                        saveMockDB();
-                        resolve({ success: true });
-                    }
-                    else if (action === 'getRequests') {
-                        let res = [...mockDB.requests];
-                        if (payload.role === 'student') {
-                            res = res.filter(r => r.rollNo === payload.rollNo);
-                        } else if (payload.role === 'floor_incharge') {
-                            // Floor incharge sees their block AND their specific floor
-                            if (payload.block && payload.block !== 'ALL') {
-                                res = res.filter(r => r.block === payload.block && r.floor === payload.floor);
-                            }
-                        } else if (payload.role === 'warden') {
-                            // Warden sees entire block
-                            if (payload.block && payload.block !== 'ALL') {
-                                res = res.filter(r => r.block === payload.block);
-                            }
-                        }
-                        resolve({ success: true, data: res });
-                    }
-                    else if (action === 'getStaffStudents') {
-                        let res = [...mockDB.students];
-                        if (payload.role === 'floor_incharge') {
-                            if (payload.block && payload.block !== 'ALL') {
-                                res = res.filter(s => s.block === payload.block && s.floor === payload.floor);
-                            }
-                        } else if (payload.role === 'warden') {
-                            if (payload.block && payload.block !== 'ALL') {
-                                res = res.filter(s => s.block === payload.block);
-                            }
-                        }
-                        resolve({ success: true, data: res });
-                    }
-                    else if (action === 'updateStatus') {
-                        const req = mockDB.requests.find(r => r.refNo === payload.refNo);
-                        if (req) {
-                            if (payload.status === 'Rejected') {
-                                req.status = 'Rejected';
-                                req.rejectReason = payload.rejectReason;
-                                req.actionBy = currentUser.data.name + ` (${currentUser.role})`;
-                                req.actionTime = new Date().toLocaleString();
-                                req.acknowledged = false;
-                                // Automatically mark all others as rejected or NA, but leaving as is is fine.
-                            } else if (payload.status === 'Approved') {
-                                // Mark the specific role as approved
-                                if (!req.approvals) req.approvals = { floor_incharge: 'Pending', warden: 'Pending', hostel_incharge: 'Pending' };
-                                req.approvals[payload.role] = 'Approved';
-                                // Check if all three approved
-                                if (req.approvals['floor_incharge'] === 'Approved' &&
-                                    req.approvals['warden'] === 'Approved' &&
-                                    req.approvals['hostel_incharge'] === 'Approved') {
-                                    req.status = 'Approved';
-                                    req.actionBy = "All Authorized Staff";
-                                    req.actionTime = new Date().toLocaleString();
-                                    req.acknowledged = false;
-                                }
-                            } else if (payload.status === 'Returned') {
-                                req.status = 'Returned';
-                            }
-                        }
-                        saveMockDB();
-                        resolve({ success: true });
-                    }
-                    else if (action === 'checkNotifications') {
-                        const reqs = mockDB.requests.filter(r => r.rollNo === payload.rollNo && (r.status === 'Approved' || r.status === 'Rejected') && !r.acknowledged);
-                        resolve({ success: true, data: reqs });
-                    }
-                    else if (action === 'acknowledge') {
-                        const req = mockDB.requests.find(r => r.refNo === payload.refNo);
-                        if (req) req.acknowledged = true;
-                        saveMockDB();
-                        resolve({ success: true });
-                    }
-                    else if (action === 'getMessages') {
-                        resolve({ success: true, data: mockDB.messages.filter(m => m.refNo === payload.refNo) });
-                    }
-                    else if (action === 'sendMessage') {
-                        mockDB.messages.push({
-                            ...payload,
-                            timestamp: new Date().toLocaleString()
+                }
+                // ---- LOGIN ----
+                else if (action === 'login') {
+                    if (payload.role === 'student') {
+                        const snap = await fbDB.ref('students').once('value');
+                        let found = null;
+                        if (snap.exists()) snap.forEach(c => {
+                            const s = c.val();
+                            if ((s.email || '').trim().toLowerCase() === payload.id.toLowerCase() && (s.password || '').trim() === payload.password) found = s;
                         });
-                        saveMockDB();
-                        resolve({ success: true });
+                        if (found) return { success: true, data: found };
+                        return { success: false, message: "Invalid student credentials" };
+                    } else if (['warden', 'floor_incharge', 'hostel_incharge', 'management'].includes(payload.role)) {
+                        const snap = await fbDB.ref('staff').once('value');
+                        let found = null;
+                        if (snap.exists()) snap.forEach(c => {
+                            const w = c.val();
+                            if (w.role === payload.role && ((w.username || '').trim().toLowerCase() === payload.id.toLowerCase() || (w.staffId && w.staffId.trim().toLowerCase() === payload.id.toLowerCase())) && (w.password || '').trim() === payload.password)
+                                found = { name: w.name, username: w.username, staffId: w.staffId, block: w.block || '', floor: w.floor || '' };
+                        });
+                        if (found) return { success: true, data: found };
+                        if (payload.role === 'management' && ((payload.id === 'ARK' && payload.password === 'ARK') || (payload.id === 'LOHITH RAM' && payload.password === 'LOHITH RAM')))
+                            return { success: true, data: { name: "Super Admin " + payload.id } };
+                        if (payload.id === payload.role && payload.password === 'pass')
+                            return { success: true, data: { name: "Demo " + payload.role } };
+                        return { success: false, message: "Invalid staff/management credentials" };
                     }
-                    else if (action === 'deleteUser') {
-                        if (payload.type === 'student') {
-                            mockDB.students = mockDB.students.filter(s => s.rollNo !== payload.id);
-                        } else if (payload.type === 'staff') {
-                            mockDB.staff = mockDB.staff.filter(s => s.username !== payload.id);
+                }
+                // ---- SUBMIT OUTING ----
+                else if (action === 'submitOuting') {
+                    const refNo = "KIET-OUT-" + Math.floor(Math.random() * 10000);
+                    const newReq = { refNo, ...payload, status: "Pending", approvals: { floor_incharge: 'Pending', warden: 'Pending', hostel_incharge: 'Pending' }, submittedAt: new Date().toISOString() };
+                    await fbDB.ref('requests/' + fbKey(refNo)).set(newReq);
+                    return { success: true };
+                }
+                // ---- GET REQUESTS ----
+                else if (action === 'getRequests') {
+                    const snap = await fbDB.ref('requests').once('value');
+                    let res = [];
+                    if (snap.exists()) snap.forEach(c => res.push(c.val()));
+                    if (payload.role === 'student') res = res.filter(r => r.rollNo === payload.rollNo);
+                    else if (payload.role === 'floor_incharge' && payload.block && payload.block !== 'ALL') res = res.filter(r => r.block === payload.block && r.floor === payload.floor);
+                    else if (payload.role === 'warden' && payload.block && payload.block !== 'ALL') res = res.filter(r => r.block === payload.block);
+                    return { success: true, data: res };
+                }
+                // ---- GET STAFF STUDENTS ----
+                else if (action === 'getStaffStudents') {
+                    const snap = await fbDB.ref('students').once('value');
+                    let res = [];
+                    if (snap.exists()) snap.forEach(c => res.push(c.val()));
+                    if (payload.role === 'floor_incharge' && payload.block && payload.block !== 'ALL') res = res.filter(s => s.block === payload.block && s.floor === payload.floor);
+                    else if (payload.role === 'warden' && payload.block && payload.block !== 'ALL') res = res.filter(s => s.block === payload.block);
+                    return { success: true, data: res };
+                }
+                // ---- UPDATE STATUS ----
+                else if (action === 'updateStatus') {
+                    const reqKey = fbKey(payload.refNo);
+                    const snap = await fbDB.ref('requests/' + reqKey).once('value');
+                    if (!snap.exists()) return { success: false, message: "Request not found" };
+                    const req = snap.val();
+                    if (payload.status === 'Rejected') {
+                        req.status = 'Rejected';
+                        req.rejectReason = payload.rejectReason;
+                        req.actionBy = currentUser.data.name + ` (${currentUser.role})`;
+                        req.actionTime = new Date().toLocaleString();
+                        req.acknowledged = false;
+                    } else if (payload.status === 'Approved') {
+                        if (!req.approvals) req.approvals = { floor_incharge: 'Pending', warden: 'Pending', hostel_incharge: 'Pending' };
+                        req.approvals[payload.role] = 'Approved';
+                        if (req.approvals.floor_incharge === 'Approved' && req.approvals.warden === 'Approved' && req.approvals.hostel_incharge === 'Approved') {
+                            req.status = 'Approved'; req.actionBy = "All Authorized Staff"; req.actionTime = new Date().toLocaleString(); req.acknowledged = false;
                         }
-                        saveMockDB();
-                        resolve({ success: true });
+                    } else if (payload.status === 'Returned') { req.status = 'Returned'; }
+                    await fbDB.ref('requests/' + reqKey).set(req);
+                    return { success: true };
+                }
+                // ---- CHECK NOTIFICATIONS ----
+                else if (action === 'checkNotifications') {
+                    const snap = await fbDB.ref('requests').once('value');
+                    let notifs = [];
+                    if (snap.exists()) snap.forEach(c => { const r = c.val(); if (r.rollNo === payload.rollNo && (r.status === 'Approved' || r.status === 'Rejected') && !r.acknowledged) notifs.push(r); });
+                    return { success: true, data: notifs };
+                }
+                // ---- ACKNOWLEDGE ----
+                else if (action === 'acknowledge') {
+                    await fbDB.ref('requests/' + fbKey(payload.refNo) + '/acknowledged').set(true);
+                    return { success: true };
+                }
+                // ---- GET MESSAGES ----
+                else if (action === 'getMessages') {
+                    const snap = await fbDB.ref('messages').once('value');
+                    let msgs = [];
+                    if (snap.exists()) snap.forEach(c => { const m = c.val(); if (m.refNo === payload.refNo) msgs.push(m); });
+                    return { success: true, data: msgs };
+                }
+                // ---- SEND MESSAGE ----
+                else if (action === 'sendMessage') {
+                    await fbDB.ref('messages').push({ ...payload, timestamp: new Date().toLocaleString() });
+                    return { success: true };
+                }
+                // ---- DELETE USER ----
+                else if (action === 'deleteUser') {
+                    if (payload.type === 'student') {
+                        await fbDB.ref('students/' + fbKey(payload.id)).remove();
+                    } else if (payload.type === 'staff') {
+                        const snap = await fbDB.ref('staff').once('value');
+                        if (snap.exists()) snap.forEach(c => { if (c.val().username === payload.id) fbDB.ref('staff/' + c.key).remove(); });
                     }
-                }, 500);
-            });
+                    return { success: true };
+                }
+                return { success: false, message: "Unknown action" };
+            } catch (error) {
+                console.error("Firebase Error:", error);
+                return { success: false, message: "Database error: " + error.message };
+            }
         }
 
         // ================= AUTH =================
@@ -1238,17 +1271,22 @@
             document.getElementById('stat-rejected').innerText = rej;
         }
 
-        function loadMgmtStudents() {
+        async function loadMgmtStudents() {
             const tbody = document.getElementById('mgmt-students-body');
+            tbody.innerHTML = '<tr><td colspan="9" style="text-align:center; color:#888;">Loading...</td></tr>';
+            let students = [];
+            if (isFirebaseReady() && fbDB) {
+                const snap = await fbDB.ref('students').once('value');
+                if (snap.exists()) snap.forEach(c => students.push(c.val()));
+            }
             tbody.innerHTML = '';
-            const students = mockDB.students || [];
             if (students.length === 0) {
-                tbody.innerHTML = '<tr><td colspan="8" style="text-align:center; color:#888;">No registered students yet.</td></tr>';
+                tbody.innerHTML = '<tr><td colspan="9" style="text-align:center; color:#888;">No registered students yet.</td></tr>';
                 return;
             }
             students.forEach(s => {
                 const tr = document.createElement('tr');
-                tr.innerHTML = `<td>${s.rollNo}</td><td>${s.name}</td><td>${s.roomNo}</td><td>${s.dept}</td><td>${s.year}</td><td>${s.phone}</td><td>${s.email}</td><td><button class="btn-danger" style="font-size:11px; padding:4px 8px;" onclick="deleteUser('student', '${s.rollNo}')">🗑️ Delete</button></td>`;
+                tr.innerHTML = `<td>${s.rollNo}</td><td>${s.name}</td><td>${s.block || '-'}</td><td>${s.roomNo}</td><td>${s.dept}</td><td>${s.year}</td><td>${s.phone}</td><td>${s.email}</td><td><button class="btn-danger" style="font-size:11px; padding:4px 8px;" onclick="deleteUser('student', '${s.rollNo}')">🗑️ Delete</button></td>`;
                 tbody.appendChild(tr);
             });
         }
@@ -1323,10 +1361,15 @@
             }
         }
 
-        function loadMgmtStaff() {
+        async function loadMgmtStaff() {
             const tbody = document.getElementById('mgmt-staff-body');
+            tbody.innerHTML = '<tr><td colspan="7" style="text-align:center; color:#888;">Loading...</td></tr>';
+            let staff = [];
+            if (isFirebaseReady() && fbDB) {
+                const snap = await fbDB.ref('staff').once('value');
+                if (snap.exists()) snap.forEach(c => staff.push(c.val()));
+            }
             tbody.innerHTML = '';
-            const staff = mockDB.staff || [];
             if (staff.length === 0) {
                 tbody.innerHTML = '<tr><td colspan="7" style="text-align:center; color:#888;">No staff registered yet.</td></tr>';
                 return;
