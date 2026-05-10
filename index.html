@@ -1,0 +1,1457 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>KIET Hostel Outing Management System</title>
+    <link rel="stylesheet" href="styles.css">
+</head>
+
+<body>
+
+    <!-- Logo Header -->
+    <header class="header-logo">
+        <div class="kiet-logo-container">
+            <div class="kiet-logo-text">
+                <span class="kiet-blue">K</span><span class="kiet-red">i</span><span class="kiet-blue">ET</span>
+            </div>
+            <div class="kiet-sub">GROUP OF INSTITUTIONS</div>
+            <div class="kiet-desc">Approved by AICTE, Govt. of A.P. & Affiliated to JNTUK</div>
+        </div>
+        <div class="top-controls">
+            <span id="user-display-name"></span>
+            <button id="logout-btn" class="btn-danger hidden" onclick="logout()">Logout</button>
+        </div>
+    </header>
+
+    <div class="container">
+
+        <!-- LOGIN VIEW -->
+        <div id="view-login" class="view active">
+            <div class="auth-card">
+                <h2>Portal Login</h2>
+                <select id="login-role">
+                    <option value="student">Student</option>
+                    <option value="floor_incharge">Floor Incharge</option>
+                    <option value="hostel_incharge">Hostel Incharge</option>
+                    <option value="warden">Warden</option>
+                    <option value="management">Management</option>
+                </select>
+                <input type="text" id="login-id" placeholder="Email / Username" required>
+                <input type="password" id="login-pass" placeholder="Password" required>
+                <button type="button" class="btn-primary" style="width: 100%; margin-top: 10px;"
+                    onclick="handleLogin()">Login</button>
+                <div class="switch-link" onclick="switchView('view-register')">Register a New Account</div>
+            </div>
+        </div>
+
+        <!-- UNIFIED REGISTER VIEW -->
+        <div id="view-register" class="view">
+            <div class="auth-card" style="max-width: 600px;">
+                <h2>Student Registration</h2>
+                <input type="hidden" id="reg-role" value="student">
+
+                <!-- Student Fields -->
+                <div id="reg-student-fields">
+                    <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 10px;">
+                        <input type="text" id="reg-name" placeholder="Full Name" required>
+                        <input type="text" id="reg-roll" placeholder="Roll Number (e.g. 22B91A0501)" required>
+                        <select id="reg-block" required style="height:42px;">
+                            <option value="">-- Select Block --</option>
+                            <option value="D">D Block</option>
+                            <option value="E">E Block</option>
+                        </select>
+                        <select id="reg-floor" required style="height:42px;">
+                            <option value="">-- Select Floor --</option>
+                            <option value="Floor1">1st Floor</option>
+                            <option value="Floor2">2nd Floor</option>
+                            <option value="Floor3">3rd Floor</option>
+                            <option value="Floor4">4th Floor</option>
+                        </select>
+                        <select id="reg-part" style="height:42px;">
+                            <option value="">None / Not Applicable</option>
+                            <option value="Part A">Part A</option>
+                            <option value="Part B">Part B</option>
+                        </select>
+                        <input type="text" id="reg-room" placeholder="Room Number (e.g. E101)" required>
+                        <input type="text" id="reg-dept" placeholder="Department" required>
+                        <input type="text" id="reg-year" placeholder="Year" required>
+                        <input type="text" id="reg-phone" placeholder="Your Phone (10 digits)" required>
+                        <input type="text" id="reg-parent" placeholder="Parent Phone (10 digits)" required>
+                        <input type="email" id="reg-email" placeholder="Official Email (@kiet.edu.in)" required>
+                    </div>
+                </div>
+
+                <!-- Common Password Field -->
+                <input type="password" id="reg-pass" placeholder="Password" required style="margin-top:10px;">
+                <button type="button" class="btn-primary" style="width: 100%; margin-top: 10px;"
+                    onclick="handleRegister()">Register Account</button>
+                <div class="switch-link" onclick="switchView('view-login')">Back to Login</div>
+            </div>
+        </div>
+
+        <!-- STUDENT DASHBOARD -->
+        <div id="view-student" class="view">
+            <div class="dashboard-header">
+                <h2>Student Dashboard</h2>
+                <button class="btn-primary" onclick="openOutingModal()">+ New Outing Request</button>
+            </div>
+
+            <div id="student-notification" class="notification-banner hidden">
+                <span id="student-notif-msg"></span>
+                <button class="btn-primary" onclick="acknowledgeNotification()">Acknowledged</button>
+            </div>
+
+            <h3>My Outing History</h3>
+            <div id="student-requests" class="grid-layout" style="margin-top: 15px;">
+                <!-- Cards will be injected here -->
+            </div>
+        </div>
+
+        <!-- STAFF (WARDEN/INCHARGE) DASHBOARD -->
+        <div id="view-warden" class="view">
+            <div class="dashboard-header">
+                <h2 id="staff-dashboard-title">Staff Dashboard</h2>
+                <div id="warden-cover-controls" class="hidden">
+                    <span id="cover-block-info" style="font-size:13px; margin-right:10px; color:#666;"></span>
+                    <button id="cover-mode-btn" class="btn-primary" onclick="toggleCoverMode()">🔄 Cover Other
+                        Block</button>
+                </div>
+            </div>
+
+            <!-- Navigation Tabs for Staff -->
+            <div class="mgmt-tabs">
+                <button class="mgmt-tab active" id="staff-tab-requests" onclick="switchStaffTab('requests')">📝 Pending
+                    Requests</button>
+                <button class="mgmt-tab" id="staff-tab-students" onclick="switchStaffTab('students')">🎓 My
+                    Students</button>
+            </div>
+
+            <!-- Panel: Requests -->
+            <div id="staff-panel-requests" class="mgmt-panel">
+                <div style="margin-bottom: 15px;">
+                    <input type="text" id="warden-search-req"
+                        placeholder="🔍 Quick Search Requests (by Name, Roll No, Room, Ref No...)"
+                        onkeyup="filterTable('warden-search-req', 'warden-table-body')"
+                        style="width: 100%; padding: 10px; border-radius: 6px; border: 1px solid #ccc; font-size: 14px;">
+                </div>
+                <div style="overflow-x: auto;">
+                    <table>
+                        <thead>
+                            <tr>
+                                <th>Ref No</th>
+                                <th>Student Details</th>
+                                <th>Dates & Place</th>
+                                <th>Approvals</th>
+                                <th>Status</th>
+                                <th>Actions</th>
+                            </tr>
+                        </thead>
+                        <tbody id="warden-table-body">
+                            <!-- Rows injected here -->
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+
+            <!-- Panel: Students -->
+            <div id="staff-panel-students" class="mgmt-panel hidden">
+                <div style="margin-bottom: 15px;">
+                    <input type="text" id="warden-search-stu"
+                        placeholder="🔍 Quick Search Students (by Name, Roll No, Room...)"
+                        onkeyup="filterTable('warden-search-stu', 'warden-students-body')"
+                        style="width: 100%; padding: 10px; border-radius: 6px; border: 1px solid #ccc; font-size: 14px;">
+                </div>
+                <div style="overflow-x: auto;">
+                    <table>
+                        <thead>
+                            <tr>
+                                <th>Roll No</th>
+                                <th>Name</th>
+                                <th>Block</th>
+                                <th>Floor</th>
+                                <th>Room</th>
+                                <th>Dept</th>
+                                <th>Year</th>
+                                <th>Phone</th>
+                            </tr>
+                        </thead>
+                        <tbody id="warden-students-body">
+                            <!-- Rows injected here -->
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+        </div>
+
+        <!-- MANAGEMENT DASHBOARD -->
+        <div id="view-management" class="view">
+            <div class="dashboard-header">
+                <h2>🛡️ Management Admin Panel</h2>
+                <div>
+                    <button class="btn-primary" onclick="openStaffModal()">+ Register Staff</button>
+                    <button class="btn-success" onclick="downloadExcel()">⬇️ Download Report</button>
+                </div>
+            </div>
+
+            <!-- Navigation Tabs -->
+            <div class="mgmt-tabs">
+                <button class="mgmt-tab active" id="tab-overview" onclick="switchMgmtTab('overview')">📊
+                    Overview</button>
+                <button class="mgmt-tab" id="tab-students" onclick="switchMgmtTab('students')">🎓 Students</button>
+                <button class="mgmt-tab" id="tab-floor" onclick="switchMgmtTab('floor')">🏠 Floor Incharge View</button>
+                <button class="mgmt-tab" id="tab-warden" onclick="switchMgmtTab('warden')">👨‍💼 Warden View</button>
+                <button class="mgmt-tab" id="tab-hostel" onclick="switchMgmtTab('hostel')">🏢 Hostel Incharge
+                    View</button>
+                <button class="mgmt-tab" id="tab-staff" onclick="switchMgmtTab('staff')">👥 Registered Staff</button>
+            </div>
+
+            <!-- Tab: Overview -->
+            <div id="mgmt-overview" class="mgmt-panel">
+                <div class="grid-layout" style="margin-bottom: 20px;">
+                    <div class="card">
+                        <h3>Total Requests</h3>
+                        <h2 id="stat-total" style="color: var(--primary-blue)">0</h2>
+                    </div>
+                    <div class="card">
+                        <h3>Pending</h3>
+                        <h2 id="stat-pending" style="color: #f59e0b">0</h2>
+                    </div>
+                    <div class="card">
+                        <h3>Approved</h3>
+                        <h2 id="stat-approved" style="color: var(--success-color)">0</h2>
+                    </div>
+                    <div class="card">
+                        <h3>Rejected</h3>
+                        <h2 id="stat-rejected" style="color: var(--primary-red)">0</h2>
+                    </div>
+                </div>
+                <div style="overflow-x: auto;">
+                    <table>
+                        <thead>
+                            <tr>
+                                <th>Ref No</th>
+                                <th>Roll No</th>
+                                <th>Name</th>
+                                <th>Dates</th>
+                                <th>Status</th>
+                                <th>Approvals</th>
+                                <th>Actions</th>
+                            </tr>
+                        </thead>
+                        <tbody id="management-table-body"></tbody>
+                    </table>
+                </div>
+            </div>
+
+            <!-- Tab: Students -->
+            <div id="mgmt-students" class="mgmt-panel hidden">
+                <h3 style="margin-bottom:15px;">All Registered Students</h3>
+                <div style="overflow-x: auto;">
+                    <table>
+                        <thead>
+                            <tr>
+                                <th>Roll No</th>
+                                <th>Name</th>
+                                <th>Block</th>
+                                <th>Room</th>
+                                <th>Dept</th>
+                                <th>Year</th>
+                                <th>Phone</th>
+                                <th>Email</th>
+                                <th>Actions</th>
+                            </tr>
+                        </thead>
+                        <tbody id="mgmt-students-body"></tbody>
+                    </table>
+                </div>
+            </div>
+
+            <!-- Tab: Floor Incharge View -->
+            <div id="mgmt-floor" class="mgmt-panel hidden">
+                <div style="display:flex; gap:10px; margin-bottom:15px;">
+                    <button class="btn-primary" onclick="loadMgmtRoleView('floor_incharge','mgmt-floor-body','D')">🏠 D
+                        Block Floor</button>
+                    <button class="btn-primary" onclick="loadMgmtRoleView('floor_incharge','mgmt-floor-body','E')">🏠 E
+                        Block Floor</button>
+                    <button
+                        style="background:#666; color:#fff; border:none; padding:8px 14px; border-radius:6px; cursor:pointer;"
+                        onclick="loadMgmtRoleView('floor_incharge','mgmt-floor-body','ALL')">📋 All Blocks</button>
+                </div>
+                <div style="overflow-x: auto;">
+                    <table>
+                        <thead>
+                            <tr>
+                                <th>Ref No</th>
+                                <th>Student</th>
+                                <th>Block</th>
+                                <th>Place</th>
+                                <th>Dates</th>
+                                <th>Floor Status</th>
+                                <th>Admin Action</th>
+                            </tr>
+                        </thead>
+                        <tbody id="mgmt-floor-body"></tbody>
+                    </table>
+                </div>
+            </div>
+
+            <!-- Tab: Warden View -->
+            <div id="mgmt-warden" class="mgmt-panel hidden">
+                <div style="display:flex; gap:10px; margin-bottom:15px;">
+                    <button class="btn-primary" onclick="loadMgmtRoleView('warden','mgmt-warden-body','D')">👨‍💼 D
+                        Block Warden</button>
+                    <button class="btn-primary" onclick="loadMgmtRoleView('warden','mgmt-warden-body','E')">👨‍💼 E
+                        Block Warden</button>
+                    <button
+                        style="background:#666; color:#fff; border:none; padding:8px 14px; border-radius:6px; cursor:pointer;"
+                        onclick="loadMgmtRoleView('warden','mgmt-warden-body','ALL')">📋 All Blocks</button>
+                </div>
+                <div style="overflow-x: auto;">
+                    <table>
+                        <thead>
+                            <tr>
+                                <th>Ref No</th>
+                                <th>Student</th>
+                                <th>Block</th>
+                                <th>Place</th>
+                                <th>Dates</th>
+                                <th>Warden Status</th>
+                                <th>Admin Action</th>
+                            </tr>
+                        </thead>
+                        <tbody id="mgmt-warden-body"></tbody>
+                    </table>
+                </div>
+            </div>
+
+            <!-- Tab: Hostel Incharge View -->
+            <div id="mgmt-hostel" class="mgmt-panel hidden">
+                <h3 style="margin-bottom:15px;">Hostel Incharge Pending Approvals</h3>
+                <div style="overflow-x: auto;">
+                    <table>
+                        <thead>
+                            <tr>
+                                <th>Ref No</th>
+                                <th>Student</th>
+                                <th>Place</th>
+                                <th>Dates</th>
+                                <th>Hostel Status</th>
+                                <th>Admin Action</th>
+                            </tr>
+                        </thead>
+                        <tbody id="mgmt-hostel-body"></tbody>
+                    </table>
+                </div>
+            </div>
+
+            <!-- Tab: Registered Staff -->
+            <div id="mgmt-staff" class="mgmt-panel hidden">
+                <h3 style="margin-bottom:15px;">All Registered Staff Members</h3>
+                <div style="overflow-x: auto;">
+                    <table>
+                        <thead>
+                            <tr>
+                                <th>Staff ID</th>
+                                <th>Name</th>
+                                <th>Username</th>
+                                <th>Role</th>
+                                <th>Block</th>
+                                <th>Floor</th>
+                                <th>Actions</th>
+                            </tr>
+                        </thead>
+                        <tbody id="mgmt-staff-body"></tbody>
+                    </table>
+                </div>
+            </div>
+        </div>
+
+    </div>
+
+    <!-- MODALS -->
+
+    <!-- Register Staff Modal (Management Only) -->
+    <div id="modal-staff" class="modal-overlay">
+        <div class="modal">
+            <h3 style="margin-bottom: 15px; color: var(--primary-blue);">Register New Staff/Admin</h3>
+            <select id="admin-reg-role" onchange="toggleAdminBlockField()"
+                style="margin-bottom: 15px; font-weight: bold; width: 100%;">
+                <option value="floor_incharge">Role: Floor Incharge</option>
+                <option value="hostel_incharge">Role: Hostel Incharge</option>
+                <option value="warden">Role: Warden</option>
+                <option value="management">Role: Management (Admin)</option>
+            </select>
+            <!-- Block assignment - shown only for Floor Incharge and Warden -->
+            <div id="admin-block-field">
+                <select id="admin-reg-block" style="margin-bottom: 10px; font-weight: bold; width: 100%;">
+                    <option value="">-- Select Block --</option>
+                    <option value="D">D Block</option>
+                    <option value="E">E Block</option>
+                </select>
+            </div>
+            <!-- Floor selection - shown only for Floor Incharge -->
+            <div id="admin-floor-field">
+                <select id="admin-reg-floor" style="margin-bottom: 10px; font-weight: bold; width: 100%;">
+                    <option value="">-- Select Floor --</option>
+                    <option value="Floor1">1st Floor</option>
+                    <option value="Floor2">2nd Floor</option>
+                    <option value="Floor3">3rd Floor</option>
+                    <option value="Floor4">4th Floor</option>
+                </select>
+                <select id="admin-reg-part" style="margin-bottom: 10px; font-weight: bold; width: 100%;">
+                    <option value="">None / Not Applicable</option>
+                    <option value="Part A">Part A</option>
+                    <option value="Part B">Part B</option>
+                </select>
+            </div>
+            <input type="text" id="admin-reg-staff-id" placeholder="Staff ID (e.g. S101)" required>
+            <input type="text" id="admin-reg-name" placeholder="Full Name" required>
+            <input type="text" id="admin-reg-username" placeholder="Login Username" required>
+            <input type="password" id="admin-reg-pass" placeholder="Password" required>
+
+            <div style="display: flex; gap: 10px; margin-top: 15px;">
+                <button class="btn-primary" style="flex:1;" onclick="registerStaffByAdmin()">Register Staff</button>
+                <button class="btn-danger" style="flex:1;" onclick="closeModal('modal-staff')">Cancel</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- New Outing Request Modal -->
+    <div id="modal-outing" class="modal-overlay">
+        <div class="modal">
+            <h3 style="margin-bottom: 15px; color: var(--primary-blue);">Submit Outing Request</h3>
+            <input type="text" id="out-reason" placeholder="Reason for outing" required>
+            <input type="text" id="out-place" placeholder="Place visiting" required>
+            <label style="font-size: 14px; margin-top: 10px; display: block;">Going Date & Time</label>
+            <input type="datetime-local" id="out-going" required>
+            <label style="font-size: 14px; margin-top: 10px; display: block;">Return Date & Time</label>
+            <input type="datetime-local" id="out-return" required>
+            <div style="display: flex; gap: 10px; margin-top: 15px;">
+                <button class="btn-primary" style="flex:1;" onclick="submitOuting()">Submit Request</button>
+                <button class="btn-danger" style="flex:1;" onclick="closeModal('modal-outing')">Cancel</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Reject Reason Modal -->
+    <div id="modal-reject" class="modal-overlay">
+        <div class="modal">
+            <h3 style="margin-bottom: 15px; color: var(--primary-red);">Reject Request</h3>
+            <p id="reject-ref-display" style="font-size: 14px; margin-bottom: 10px;"></p>
+            <textarea id="reject-reason-input" rows="4" placeholder="Type reason for rejection (Required)..."
+                required></textarea>
+            <div style="display: flex; gap: 10px; margin-top: 15px;">
+                <button class="btn-danger" style="flex:1;" onclick="confirmReject()">Confirm Reject</button>
+                <button class="btn-primary" style="flex:1;" onclick="closeModal('modal-reject')">Cancel</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Chat Modal -->
+    <div id="modal-chat" class="modal-overlay">
+        <div class="modal" style="width: 95%; max-width: 600px;">
+            <h3 style="margin-bottom: 15px; color: var(--primary-blue);">Chat - Request <span
+                    id="chat-ref-display"></span></h3>
+            <div id="chat-messages" class="chat-box">
+                <!-- Chat bubbles go here -->
+            </div>
+            <div style="display: flex; gap: 10px;">
+                <input type="text" id="chat-input" placeholder="Type a message..." style="margin: 0; flex: 1;">
+                <button class="btn-primary" onclick="sendChatMessage()">Send</button>
+            </div>
+            <button class="btn-danger" style="width: 100%; margin-top: 15px;" onclick="closeChat()">Close Chat</button>
+        </div>
+    </div>
+
+    <footer>
+        © KIET Group of Institutions — Hostel Outing Management System
+    </footer>
+
+    <script>
+        window.onerror = function (msg, url, line, col, error) {
+            alert("System Error: " + msg + " (Line " + line + ")");
+            console.error(msg, error);
+            return false;
+        };
+
+        // CONFIGURATION: Set the URL of your deployed Google Apps Script Web App here
+        const SCRIPT_URL = "YOUR_GOOGLE_APPS_SCRIPT_URL_HERE";
+
+        let currentUser = null; // { role: '', data: {} }
+        let currentChatRef = null;
+        let chatInterval = null;
+        let notificationInterval = null;
+        let rejectTargetRef = null;
+
+
+        // Navigation
+        function switchView(viewId) {
+            document.querySelectorAll('.view').forEach(v => v.classList.remove('active'));
+            document.getElementById(viewId).classList.add('active');
+        }
+
+        function closeModal(id) {
+            document.getElementById(id).style.display = 'none';
+        }
+
+        function filterTable(inputId, tbodyId) {
+            const term = document.getElementById(inputId).value.toLowerCase();
+            const tbody = document.getElementById(tbodyId);
+            const rows = tbody.getElementsByTagName('tr');
+            for (let i = 0; i < rows.length; i++) {
+                const text = rows[i].innerText.toLowerCase();
+                if (text.includes(term)) {
+                    rows[i].style.display = '';
+                } else {
+                    rows[i].style.display = 'none';
+                }
+            }
+        }
+
+        function logout() {
+            currentUser = null;
+            clearInterval(chatInterval);
+            clearInterval(notificationInterval);
+            document.getElementById('logout-btn').classList.add('hidden');
+            document.getElementById('user-display-name').innerText = '';
+            switchView('view-login');
+            // Clear inputs
+            document.getElementById('login-id').value = '';
+            document.getElementById('login-pass').value = '';
+        }
+
+        function toggleRegFields() {
+            const role = document.getElementById('reg-role').value;
+            if (role === 'student') {
+                document.getElementById('reg-student-fields').classList.remove('hidden');
+                document.getElementById('reg-staff-fields').classList.add('hidden');
+            } else {
+                document.getElementById('reg-student-fields').classList.add('hidden');
+                document.getElementById('reg-staff-fields').classList.remove('hidden');
+            }
+        }
+
+        // Generic API Caller
+        async function callAPI(action, payload = {}) {
+            if (SCRIPT_URL === "YOUR_GOOGLE_APPS_SCRIPT_URL_HERE") {
+                console.log("Mock Mode API Called:", action, payload);
+                return mockAPIResponse(action, payload);
+            }
+
+            try {
+                payload.action = action;
+                const response = await fetch(SCRIPT_URL, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+                    body: JSON.stringify(payload)
+                });
+                const result = await response.json();
+                return result;
+            } catch (err) {
+                console.error("API Error:", err);
+                alert("Error connecting to server. Please try again later.");
+                return { success: false, message: "Connection error" };
+            }
+        }
+
+        let savedDB = null;
+        try {
+            savedDB = JSON.parse(localStorage.getItem('kietMockDB'));
+        } catch (e) { }
+
+        let mockDB = {
+            students: (savedDB && savedDB.students) || [],
+            requests: (savedDB && savedDB.requests) || [],
+            messages: (savedDB && savedDB.messages) || [],
+            staff: (savedDB && savedDB.staff) || []
+        };
+
+        function saveMockDB() {
+            try {
+                localStorage.setItem('kietMockDB', JSON.stringify(mockDB));
+            } catch (e) {
+                console.warn('LocalStorage not available');
+            }
+        }
+
+        async function mockAPIResponse(action, payload) {
+            return new Promise(resolve => {
+                setTimeout(() => {
+                    if (action === 'register') {
+                        if (payload.role === 'student') {
+                            if (!payload.email.toLowerCase().endsWith('@kiet.edu.in')) {
+                                return resolve({ success: false, message: "Only KIET official email IDs are allowed to register." });
+                            }
+                            if (payload.rollNo.length < 5) {
+                                return resolve({ success: false, message: "Invalid roll number format." });
+                            }
+                            mockDB.students.push(payload);
+                            saveMockDB();
+                            resolve({ success: true, message: "Student Registration successful" });
+                        } else {
+                            mockDB.staff.push(payload);
+                            saveMockDB();
+                            resolve({ success: true, message: "Staff Registration successful" });
+                        }
+                    }
+                    else if (action === 'login') {
+                        if (payload.role === 'student') {
+                            const st = mockDB.students.find(s => (s.email || '').trim().toLowerCase() === payload.id.toLowerCase() && (s.password || '').trim() === payload.password);
+                            if (st) resolve({ success: true, data: st });
+                            else resolve({ success: false, message: "Invalid student credentials" });
+                        } else if (['warden', 'floor_incharge', 'hostel_incharge', 'management'].includes(payload.role)) {
+                            const w = mockDB.staff.find(w => w.role === payload.role && ((w.username || '').trim().toLowerCase() === payload.id.toLowerCase() || (w.staffId && w.staffId.trim().toLowerCase() === payload.id.toLowerCase())) && (w.password || '').trim() === payload.password);
+                            if (w) resolve({ success: true, data: { name: w.name, username: w.username, staffId: w.staffId, block: w.block || '', floor: w.floor || '' } });
+                            else if (payload.role === 'management' && ((payload.id === 'ARK' && payload.password === 'ARK') || (payload.id === 'LOHITH RAM' && payload.password === 'LOHITH RAM'))) resolve({ success: true, data: { name: "Super Admin " + payload.id } }); // Default Fallback
+                            else if (payload.id === payload.role && payload.password === 'pass') resolve({ success: true, data: { name: "Demo " + payload.role } }); // Fallback
+                            else resolve({ success: false, message: "Invalid staff/management credentials" });
+                        }
+                    }
+                    else if (action === 'submitOuting') {
+                        const newReq = {
+                            refNo: "KIET-OUT-" + Math.floor(Math.random() * 10000),
+                            ...payload,
+                            status: "Pending",
+                            approvals: { floor_incharge: 'Pending', warden: 'Pending', hostel_incharge: 'Pending' },
+                            submittedAt: new Date().toISOString()
+                        };
+                        mockDB.requests.push(newReq);
+                        saveMockDB();
+                        resolve({ success: true });
+                    }
+                    else if (action === 'getRequests') {
+                        let res = [...mockDB.requests];
+                        if (payload.role === 'student') {
+                            res = res.filter(r => r.rollNo === payload.rollNo);
+                        } else if (payload.role === 'floor_incharge') {
+                            // Floor incharge sees their block AND their specific floor
+                            if (payload.block && payload.block !== 'ALL') {
+                                res = res.filter(r => r.block === payload.block && r.floor === payload.floor);
+                            }
+                        } else if (payload.role === 'warden') {
+                            // Warden sees entire block
+                            if (payload.block && payload.block !== 'ALL') {
+                                res = res.filter(r => r.block === payload.block);
+                            }
+                        }
+                        resolve({ success: true, data: res });
+                    }
+                    else if (action === 'getStaffStudents') {
+                        let res = [...mockDB.students];
+                        if (payload.role === 'floor_incharge') {
+                            if (payload.block && payload.block !== 'ALL') {
+                                res = res.filter(s => s.block === payload.block && s.floor === payload.floor);
+                            }
+                        } else if (payload.role === 'warden') {
+                            if (payload.block && payload.block !== 'ALL') {
+                                res = res.filter(s => s.block === payload.block);
+                            }
+                        }
+                        resolve({ success: true, data: res });
+                    }
+                    else if (action === 'updateStatus') {
+                        const req = mockDB.requests.find(r => r.refNo === payload.refNo);
+                        if (req) {
+                            if (payload.status === 'Rejected') {
+                                req.status = 'Rejected';
+                                req.rejectReason = payload.rejectReason;
+                                req.actionBy = currentUser.data.name + ` (${currentUser.role})`;
+                                req.actionTime = new Date().toLocaleString();
+                                req.acknowledged = false;
+                                // Automatically mark all others as rejected or NA, but leaving as is is fine.
+                            } else if (payload.status === 'Approved') {
+                                // Mark the specific role as approved
+                                if (!req.approvals) req.approvals = { floor_incharge: 'Pending', warden: 'Pending', hostel_incharge: 'Pending' };
+                                req.approvals[payload.role] = 'Approved';
+                                // Check if all three approved
+                                if (req.approvals['floor_incharge'] === 'Approved' &&
+                                    req.approvals['warden'] === 'Approved' &&
+                                    req.approvals['hostel_incharge'] === 'Approved') {
+                                    req.status = 'Approved';
+                                    req.actionBy = "All Authorized Staff";
+                                    req.actionTime = new Date().toLocaleString();
+                                    req.acknowledged = false;
+                                }
+                            } else if (payload.status === 'Returned') {
+                                req.status = 'Returned';
+                            }
+                        }
+                        saveMockDB();
+                        resolve({ success: true });
+                    }
+                    else if (action === 'checkNotifications') {
+                        const reqs = mockDB.requests.filter(r => r.rollNo === payload.rollNo && (r.status === 'Approved' || r.status === 'Rejected') && !r.acknowledged);
+                        resolve({ success: true, data: reqs });
+                    }
+                    else if (action === 'acknowledge') {
+                        const req = mockDB.requests.find(r => r.refNo === payload.refNo);
+                        if (req) req.acknowledged = true;
+                        saveMockDB();
+                        resolve({ success: true });
+                    }
+                    else if (action === 'getMessages') {
+                        resolve({ success: true, data: mockDB.messages.filter(m => m.refNo === payload.refNo) });
+                    }
+                    else if (action === 'sendMessage') {
+                        mockDB.messages.push({
+                            ...payload,
+                            timestamp: new Date().toLocaleString()
+                        });
+                        saveMockDB();
+                        resolve({ success: true });
+                    }
+                    else if (action === 'deleteUser') {
+                        if (payload.type === 'student') {
+                            mockDB.students = mockDB.students.filter(s => s.rollNo !== payload.id);
+                        } else if (payload.type === 'staff') {
+                            mockDB.staff = mockDB.staff.filter(s => s.username !== payload.id);
+                        }
+                        saveMockDB();
+                        resolve({ success: true });
+                    }
+                }, 500);
+            });
+        }
+
+        // ================= AUTH =================
+
+        async function handleRegister() {
+            const role = document.getElementById('reg-role').value;
+            let data = { role, password: document.getElementById('reg-pass').value };
+
+            if (role === 'student') {
+                data.name = document.getElementById('reg-name').value;
+                data.rollNo = document.getElementById('reg-roll').value;
+                data.block = document.getElementById('reg-block').value;
+                let floor = document.getElementById('reg-floor').value;
+                const part = document.getElementById('reg-part').value;
+                if (floor && part) floor = `${floor} - ${part}`;
+                data.floor = floor;
+                data.roomNo = document.getElementById('reg-room').value;
+                data.dept = document.getElementById('reg-dept').value;
+                data.year = document.getElementById('reg-year').value;
+                data.phone = document.getElementById('reg-phone').value;
+                data.parentPhone = document.getElementById('reg-parent').value;
+                data.email = document.getElementById('reg-email').value;
+                if (!data.block || !document.getElementById('reg-floor').value) return alert('Please select your Block and Floor.');
+            } else {
+                data.staffId = document.getElementById('reg-staff-id').value;
+                data.name = document.getElementById('reg-staff-name').value;
+                data.username = document.getElementById('reg-staff-username').value;
+            }
+
+            if (Object.values(data).some(v => typeof v !== 'string' || v.trim() === '')) {
+                return alert("Please fill all fields.");
+            }
+
+            if (role === 'student') {
+                if (!data.email.trim().toLowerCase().endsWith("@kiet.edu.in")) {
+                    return alert("Only KIET official email IDs (@kiet.edu.in) are allowed to register.");
+                }
+                if (data.phone.trim().length !== 10 || data.parentPhone.trim().length !== 10) {
+                    return alert("Phone numbers must be exactly 10 digits.");
+                }
+                if (data.rollNo.trim().length < 5) {
+                    return alert("Invalid roll number format. Please enter your full Roll Number.");
+                }
+            }
+
+            const res = await callAPI('register', data);
+            if (res.success) {
+                alert("🎉 " + res.message + "!\nYou will now be redirected to the Login page.");
+                switchView('view-login');
+
+                // Auto-fill the login for convenience
+                document.getElementById('login-role').value = data.role;
+                if (data.role === 'student') {
+                    document.getElementById('login-id').value = data.email;
+                } else {
+                    document.getElementById('login-id').value = data.username;
+                }
+                document.getElementById('login-pass').value = ''; // Leave password blank for security
+            } else {
+                alert("❌ " + res.message);
+            }
+        }
+
+        async function handleLogin() {
+            const role = document.getElementById('login-role').value;
+            const id = document.getElementById('login-id').value.trim();
+            const pass = document.getElementById('login-pass').value.trim();
+
+            if (!id || !pass) return alert("Enter credentials");
+
+            const res = await callAPI('login', { role, id, password: pass });
+            if (res.success) {
+                currentUser = { role, data: res.data };
+                document.getElementById('user-display-name').innerText = `Welcome, ${res.data.name || id}`;
+                document.getElementById('logout-btn').classList.remove('hidden');
+
+                if (role === 'student') {
+                    switchView('view-student');
+                    loadStudentDashboard();
+                    startNotificationPolling();
+                } else if (['warden', 'floor_incharge', 'hostel_incharge'].includes(role)) {
+                    const blockLabel = res.data.block ? ` (${res.data.block} Block)` : '';
+                    const floorLabel = res.data.floor ? ` - ${res.data.floor}` : '';
+                    document.getElementById('staff-dashboard-title').innerText =
+                        role.replace(/_/g, ' ').toUpperCase() + blockLabel + floorLabel + ' DASHBOARD';
+
+                    // Show Cover Mode button only for Wardens
+                    if (role === 'warden' && res.data.block) {
+                        const coverControls = document.getElementById('warden-cover-controls');
+                        coverControls.classList.remove('hidden');
+                        const otherBlock = res.data.block === 'D' ? 'E' : 'D';
+                        document.getElementById('cover-block-info').innerText = `Your Block: ${res.data.block} Block`;
+                        document.getElementById('cover-mode-btn').setAttribute('data-other-block', otherBlock);
+                        document.getElementById('cover-mode-btn').setAttribute('data-cover-active', 'false');
+                    } else {
+                        document.getElementById('warden-cover-controls').classList.add('hidden');
+                    }
+
+                    switchView('view-warden');
+                    loadWardenDashboard();
+                } else if (role === 'management') {
+                    switchView('view-management');
+                    loadManagementDashboard();
+                }
+            } else {
+                alert(res.message);
+            }
+        }
+
+        // ================= STUDENT =================
+        function openOutingModal() {
+            document.getElementById('modal-outing').style.display = 'flex';
+        }
+
+        async function submitOuting() {
+            const reason = document.getElementById('out-reason').value;
+            const place = document.getElementById('out-place').value;
+            const going = document.getElementById('out-going').value;
+            const ret = document.getElementById('out-return').value;
+
+            if (!reason || !place || !going || !ret) return alert("Fill all fields");
+
+            const payload = {
+                rollNo: currentUser.data.rollNo,
+                name: currentUser.data.name,
+                block: currentUser.data.block || '',
+                floor: currentUser.data.floor || '',
+                roomNo: currentUser.data.roomNo,
+                dept: currentUser.data.dept,
+                year: currentUser.data.year,
+                phone: currentUser.data.phone,
+                parentPhone: currentUser.data.parentPhone,
+                reason, place, goingDate: going, returnDate: ret
+            };
+
+            const res = await callAPI('submitOuting', payload);
+            if (res.success) {
+                closeModal('modal-outing');
+                alert("Request submitted successfully!");
+                loadStudentDashboard();
+            } else {
+                alert("Failed: " + res.message);
+            }
+        }
+
+        function formatApprovalBadge(approvals) {
+            if (!approvals) return `<span class="badge pending">Data Format Error</span>`;
+
+            const getIcon = (val) => val === 'Approved' ? '✅' : (val === 'Rejected' ? '❌' : '⏳');
+            return `
+                <div style="font-size:11px; margin-top:5px; background:#f3f4f6; padding:5px; border-radius:4px; color:#374151;">
+                    <div>Floor Incharge: ${getIcon(approvals.floor_incharge)}</div>
+                    <div>Warden: ${getIcon(approvals.warden)}</div>
+                    <div>Hostel Incharge: ${getIcon(approvals.hostel_incharge)}</div>
+                </div>
+            `;
+        }
+
+        let currentRequests = [];
+
+        async function loadStudentDashboard() {
+            const res = await callAPI('getRequests', { role: 'student', rollNo: currentUser.data.rollNo });
+            if (!res.success) return;
+
+            currentRequests = res.data;
+            const container = document.getElementById('student-requests');
+            container.innerHTML = '';
+
+            res.data.reverse().forEach(req => {
+                const card = document.createElement('div');
+                card.className = `card ${req.status.toLowerCase()}`;
+
+                let approvalsHTML = req.status === 'Pending' ? formatApprovalBadge(req.approvals) : '';
+
+                card.innerHTML = `
+                    <div style="display:flex; justify-content:space-between;">
+                        <strong>${req.refNo}</strong>
+                        <span class="badge ${req.status.toLowerCase()}">${req.status}</span>
+                    </div>
+                    <p style="margin-top:10px; font-size:14px;"><strong>Place:</strong> ${req.place}</p>
+                    <p style="font-size:14px;"><strong>Going:</strong> ${new Date(req.goingDate).toLocaleString()}</p>
+                    <p style="font-size:14px;"><strong>Return:</strong> ${new Date(req.returnDate).toLocaleString()}</p>
+                    ${approvalsHTML}
+                    ${req.status === 'Rejected' ? `<p style="color:var(--primary-red); font-size:13px; margin-top:5px;"><strong>Reason:</strong> ${req.rejectReason}</p>` : ''}
+                    ${req.status === 'Approved' ? `<button class="btn-success" style="margin-top:10px; width:100%; font-size:12px;" onclick="printLetter('${req.refNo}')">🖨️ Print Approval Letter</button>` : ''}
+                    <button class="btn-primary" style="margin-top:10px; width:100%; font-size:12px;" onclick="openChat('${req.refNo}')">Message Staff</button>
+                `;
+                container.appendChild(card);
+            });
+        }
+
+        function printLetter(refNo) {
+            const req = currentRequests.find(r => r.refNo === refNo);
+            if (!req) return;
+
+            const printWindow = window.open('', '_blank');
+            printWindow.document.write(`
+                <!DOCTYPE html>
+                <html>
+                <head>
+                <title>Outing Approval Letter - ${req.refNo}</title>
+                <style>
+                    body { font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif; padding: 40px; line-height: 1.6; color: #000; }
+                    .header { text-align: center; border-bottom: 2px solid #003087; padding-bottom: 10px; margin-bottom: 20px; }
+                    .logo { font-size: 32px; font-weight: 900; letter-spacing: 2px; }
+                    .kiet-blue { color: #003087; }
+                    .kiet-red { color: #CC0000; }
+                    .title { text-align: center; font-size: 20px; font-weight: bold; margin: 20px 0; text-decoration: underline; }
+                    .content { font-size: 14px; }
+                    table { border-collapse: collapse; width: 100%; margin-bottom: 20px; }
+                    td { border: 1px solid #ccc; padding: 8px; }
+                    .signatures { margin-top: 80px; display: flex; justify-content: space-between; text-align: center; }
+                    .sig-box { border-top: 1px solid #000; width: 30%; padding-top: 10px; font-weight: bold; font-size: 14px; }
+                    @media print { .no-print { display: none !important; } body { padding: 0; } }
+                </style>
+                </head>
+                <body>
+                <div class="no-print" style="text-align:center; padding: 20px; background: #f3f4f6; margin-bottom: 20px; border-bottom: 1px solid #ddd; border-radius: 8px;">
+                    <button onclick="window.print()" style="padding: 10px 20px; background: #003087; color: white; border: none; border-radius: 4px; cursor: pointer; font-size: 16px; margin-right: 10px; box-shadow: 0 4px 6px rgba(0,0,0,0.1);">🖨️ Print Document</button>
+                    <button onclick="downloadHTML()" style="padding: 10px 20px; background: #28a745; color: white; border: none; border-radius: 4px; cursor: pointer; font-size: 16px; box-shadow: 0 4px 6px rgba(0,0,0,0.1);">⬇️ Download Letter</button>
+                    <p style="font-size:13px; color:#666; margin-top:15px; font-weight: bold;">💡 TIP: To save as a PDF, click "Print Document" and select "Save as PDF" as your printer.</p>
+                </div>
+                
+                <div class="header">
+                    <div class="logo">
+                        <span class="kiet-blue">K</span><span class="kiet-red">i</span><span class="kiet-blue">ET</span>
+                    </div>
+                    <div style="color: #003087; font-size: 14px; font-weight: bold; letter-spacing: 1px;">GROUP OF INSTITUTIONS</div>
+                    <div style="color: #666; font-size: 11px;">Approved by AICTE, Govt. of A.P. & Affiliated to JNTUK</div>
+                </div>
+                
+                <div class="title">OFFICIAL OUTING APPROVAL LETTER</div>
+                
+                <div class="content">
+                    <p style="text-align: right;"><strong>Date:</strong> ${new Date().toLocaleDateString()}</p>
+                    <p><strong>Reference Number:</strong> ${req.refNo}</p>
+                    
+                    <h3>Student Details</h3>
+                    <table>
+                        <tr><td><strong>Name:</strong> ${req.name}</td><td><strong>Roll No:</strong> ${req.rollNo}</td></tr>
+                        <tr><td><strong>Department:</strong> ${req.dept} (${req.year} Year)</td><td><strong>Room No:</strong> ${req.roomNo}</td></tr>
+                        <tr><td><strong>Phone:</strong> ${req.phone}</td><td><strong>Parent Phone:</strong> ${req.parentPhone}</td></tr>
+                    </table>
+
+                    <h3>Outing Details</h3>
+                    <table>
+                        <tr><td colspan="2"><strong>Destination:</strong> ${req.place}</td></tr>
+                        <tr><td colspan="2"><strong>Reason:</strong> ${req.reason}</td></tr>
+                        <tr><td><strong>Departure:</strong> ${new Date(req.goingDate).toLocaleString()}</td><td><strong>Expected Return:</strong> ${new Date(req.returnDate).toLocaleString()}</td></tr>
+                    </table>
+
+                    <p style="margin-top: 30px;">This letter certifies that the above-mentioned student has been granted official permission to leave the hostel premises for the stated duration. This request has been verified and fully approved by all designated authorities.</p>
+                </div>
+
+                <div class="signatures">
+                    <div class="sig-box">
+                        Floor Incharge<br>
+                        <span style="color:green; font-size:12px;">(Verified Digitally)</span>
+                    </div>
+                    <div class="sig-box">
+                        Hostel Warden<br>
+                        <span style="color:green; font-size:12px;">(Verified Digitally)</span>
+                    </div>
+                    <div class="sig-box">
+                        Hostel Incharge<br>
+                        <span style="color:green; font-size:12px;">(Verified Digitally)</span>
+                    </div>
+                </div>
+                <\/body>
+                <\/html>
+            `);
+
+            printWindow.downloadHTML = function () {
+                const noPrint = printWindow.document.querySelector('.no-print');
+                noPrint.style.display = 'none';
+                const content = '<!DOCTYPE html><html><head><meta charset="utf-8"><\/head>' + printWindow.document.documentElement.innerHTML + '<\/html>';
+                noPrint.style.display = 'block';
+                const blob = new Blob([content], { type: 'text/html' });
+                const url = URL.createObjectURL(blob);
+                const a = printWindow.document.createElement('a');
+                a.href = url;
+                a.download = 'Approval_' + req.refNo + '.html';
+                printWindow.document.body.appendChild(a);
+                a.click();
+                printWindow.document.body.removeChild(a);
+                URL.revokeObjectURL(url);
+            };
+
+
+            printWindow.document.close();
+            printWindow.focus();
+        }
+
+        // Notification Polling
+        function startNotificationPolling() {
+            notificationInterval = setInterval(async () => {
+                const res = await callAPI('checkNotifications', { rollNo: currentUser.data.rollNo });
+                if (res.success && res.data.length > 0) {
+                    const req = res.data[0]; // Show first unacknowledged
+                    const banner = document.getElementById('student-notification');
+                    const msgSpan = document.getElementById('student-notif-msg');
+
+                    banner.className = `notification - banner ${req.status.toLowerCase()}`;
+
+                    if (req.status === 'Rejected') {
+                        msgSpan.innerHTML = `❌ Your request ${req.refNo} has been REJECTED.< br > Reason: ${req.rejectReason} < br > <small>By: ${req.actionBy} | ${req.actionTime}</small>`;
+                    } else if (req.status === 'Approved') {
+                        msgSpan.innerHTML = `✅ Your request ${req.refNo} has been fully APPROVED.< br > Please carry your reference number.< br > <small>By: ${req.actionBy} | ${req.actionTime}</small>`;
+                    }
+                    banner.dataset.refNo = req.refNo;
+                }
+            }, 30000); // 30 seconds
+        }
+
+        async function acknowledgeNotification() {
+            const banner = document.getElementById('student-notification');
+            const refNo = banner.dataset.refNo;
+            await callAPI('acknowledge', { refNo });
+            banner.classList.add('hidden');
+            loadStudentDashboard();
+        }
+
+        // ================= STAFF (WARDEN/INCHARGE) =================
+        let coverModeActive = false;
+
+        function toggleCoverMode() {
+            const btn = document.getElementById('cover-mode-btn');
+            const otherBlock = btn.getAttribute('data-other-block');
+            coverModeActive = !coverModeActive;
+            btn.setAttribute('data-cover-active', coverModeActive ? 'true' : 'false');
+
+            if (coverModeActive) {
+                btn.innerText = '🔄 My Block Only';
+                btn.style.background = '#CC0000';
+                document.getElementById('cover-block-info').innerText =
+                    `⚠️ Covering ${otherBlock} Block (Absence Mode)`;
+                alert(`⚠️ Cover Mode ON: You are now viewing and can approve requests from ${otherBlock} Block as well.`);
+            } else {
+                btn.innerText = '🔄 Cover Other Block';
+                btn.style.background = '';
+                const myBlock = otherBlock === 'D' ? 'E' : 'D';
+                document.getElementById('cover-block-info').innerText = `Your Block: ${myBlock} Block`;
+            }
+            loadWardenDashboard();
+        }
+
+        function switchStaffTab(tabId) {
+            document.querySelectorAll('#view-warden .mgmt-tab').forEach(t => t.classList.remove('active'));
+            document.getElementById('staff-tab-' + tabId).classList.add('active');
+
+            document.querySelectorAll('#view-warden .mgmt-panel').forEach(p => p.classList.add('hidden'));
+            document.getElementById('staff-panel-' + tabId).classList.remove('hidden');
+
+            if (tabId === 'requests') {
+                loadWardenDashboard();
+            } else if (tabId === 'students') {
+                loadWardenStudents();
+            }
+        }
+
+        async function loadWardenDashboard() {
+            // If cover mode active (covering other block), show ALL blocks; else show own block only
+            const blockFilter = coverModeActive ? 'ALL' : (currentUser.data.block || 'ALL');
+            const floorFilter = currentUser.role === 'floor_incharge' ? currentUser.data.floor : '';
+            const res = await callAPI('getRequests', { role: currentUser.role, block: blockFilter, floor: floorFilter });
+            if (!res.success) return;
+
+            currentRequests = res.data;
+
+            const tbody = document.getElementById('warden-table-body');
+            tbody.innerHTML = '';
+
+            res.data.reverse().forEach(req => {
+                const tr = document.createElement('tr');
+
+                // Show approve/reject buttons only if this specific role hasn't approved yet, and overall status is Pending
+                let canAction = req.status === 'Pending' && req.approvals && req.approvals[currentUser.role] === 'Pending';
+
+                tr.innerHTML = `
+            < td > <strong>${req.refNo}</strong></td >
+            <td style="font-size:14px;">
+                ${req.name} (${req.rollNo})<br>
+                    Room: ${req.roomNo} | Dept: ${req.dept}-${req.year}<br>
+                        Ph: ${req.phone} | Parent: ${req.parentPhone}
+                    </td>
+                    <td style="font-size:14px;">
+                        <strong>Place:</strong> ${req.place}<br>
+                            <strong>Out:</strong> ${new Date(req.goingDate).toLocaleString()}<br>
+                                <strong>In:</strong> ${new Date(req.returnDate).toLocaleString()}
+                                <br><br><strong>Reason:</strong> ${req.reason}
+                                </td>
+                                    <td>${formatApprovalBadge(req.approvals)}</td>
+                                    <td><span class="badge ${req.status.toLowerCase()}">${req.status}</span></td>
+                                    <td>
+                                        ${canAction ? `
+                            <button class="btn-success" style="font-size:12px; margin-bottom:5px; width:100%;" onclick="updateStatus('${req.refNo}', 'Approved')">Approve</button>
+                            <button class="btn-danger" style="font-size:12px; margin-bottom:5px; width:100%;" onclick="promptReject('${req.refNo}')">Reject</button>
+                        ` : ''}
+                                        ${(req.status === 'Approved' && currentUser.role === 'warden') ? `
+                            <button class="btn-primary" style="font-size:12px; margin-bottom:5px; width:100%; background:var(--primary-blue);" onclick="updateStatus('${req.refNo}', 'Returned')">Mark Returned</button>
+                        ` : ''}
+                                        ${req.status === 'Approved' ? `
+                            <button class="btn-success" style="font-size:12px; margin-bottom:5px; width:100%;" onclick="printLetter('${req.refNo}')">🖨️ Print</button>
+                        ` : ''}
+                                        <button class="btn-primary" style="font-size:12px; background:#666; width:100%;" onclick="openChat('${req.refNo}')">Chat</button>
+                                    </td>
+                                    `;
+                tbody.appendChild(tr);
+            });
+        }
+
+        async function loadWardenStudents() {
+            const blockFilter = coverModeActive ? 'ALL' : (currentUser.data.block || 'ALL');
+            const floorFilter = currentUser.role === 'floor_incharge' ? currentUser.data.floor : '';
+
+            const res = await callAPI('getStaffStudents', { role: currentUser.role, block: blockFilter, floor: floorFilter });
+            if (!res.success) return;
+
+            const tbody = document.getElementById('warden-students-body');
+            tbody.innerHTML = '';
+
+            if (res.data.length === 0) {
+                tbody.innerHTML = `<tr><td colspan="8" style="text-align:center; color:#888;">No students found for your jurisdiction.</td></tr>`;
+                return;
+            }
+
+            res.data.forEach(s => {
+                const tr = document.createElement('tr');
+                const blockBadge = s.block ? `<span style="background:${s.block === 'D' ? '#003087' : '#CC0000'}; color:#fff; padding:2px 7px; border-radius:10px; font-size:11px;">${s.block} Block</span>` : '-';
+                tr.innerHTML = `
+                    <td>${s.rollNo}</td>
+                    <td><strong>${s.name}</strong></td>
+                    <td>${blockBadge}</td>
+                    <td>${s.floor || '-'}</td>
+                    <td>${s.roomNo || '-'}</td>
+                    <td>${s.dept || '-'}</td>
+                    <td>${s.year || '-'}</td>
+                    <td>${s.phone || '-'}</td>
+                `;
+                tbody.appendChild(tr);
+            });
+        }
+
+        async function updateStatus(refNo, status) {
+            if (confirm(`Are you sure you want to mark ${refNo} as ${status}?`)) {
+                await callAPI('updateStatus', { refNo, status, role: currentUser.role });
+                loadWardenDashboard();
+            }
+        }
+
+        function promptReject(refNo) {
+            rejectTargetRef = refNo;
+            document.getElementById('reject-ref-display').innerText = "Ref: " + refNo;
+            document.getElementById('reject-reason-input').value = '';
+            document.getElementById('modal-reject').style.display = 'flex';
+        }
+
+        async function confirmReject() {
+            const reason = document.getElementById('reject-reason-input').value.trim();
+            if (!reason) return alert("Reason is mandatory for rejection.");
+
+            await callAPI('updateStatus', { refNo: rejectTargetRef, status: 'Rejected', rejectReason: reason, role: currentUser.role });
+            closeModal('modal-reject');
+            loadWardenDashboard();
+        }
+
+        // ================= MANAGEMENT =================
+        function switchMgmtTab(tab) {
+            // Hide all panels
+            document.querySelectorAll('.mgmt-panel').forEach(p => p.classList.add('hidden'));
+            document.querySelectorAll('.mgmt-tab').forEach(t => t.classList.remove('active'));
+            document.getElementById('mgmt-' + tab).classList.remove('hidden');
+            document.getElementById('tab-' + tab).classList.add('active');
+
+            // Load relevant data
+            if (tab === 'overview') loadMgmtOverview();
+            if (tab === 'students') loadMgmtStudents();
+            if (tab === 'floor') loadMgmtRoleView('floor_incharge', 'mgmt-floor-body');
+            if (tab === 'warden') loadMgmtRoleView('warden', 'mgmt-warden-body');
+            if (tab === 'hostel') loadMgmtRoleView('hostel_incharge', 'mgmt-hostel-body');
+            if (tab === 'staff') loadMgmtStaff();
+        }
+
+        async function loadManagementDashboard() {
+            // Default: load overview tab
+            switchMgmtTab('overview');
+        }
+
+        async function loadMgmtOverview() {
+            const res = await callAPI('getRequests', { role: 'management' });
+            if (!res.success) return;
+
+            currentRequests = res.data;
+
+            let total = 0, pend = 0, app = 0, rej = 0;
+            const tbody = document.getElementById('management-table-body');
+            tbody.innerHTML = '';
+
+            res.data.reverse().forEach(req => {
+                total++;
+                if (req.status === 'Pending') pend++;
+                if (req.status === 'Approved') app++;
+                if (req.status === 'Rejected') rej++;
+
+                const tr = document.createElement('tr');
+                tr.innerHTML = `
+                    <td>${req.refNo}</td>
+                    <td>${req.rollNo}</td>
+                    <td>${req.name}</td>
+                    <td style="font-size:12px;">Out: ${new Date(req.goingDate).toLocaleDateString()}<br>In: ${new Date(req.returnDate).toLocaleDateString()}</td>
+                    <td><span class="badge ${req.status.toLowerCase()}">${req.status}</span></td>
+                    <td>${formatApprovalBadge(req.approvals)}</td>
+                    <td>
+                        ${req.status === 'Approved' ? `<button class="btn-success" style="font-size:11px; padding:4px 8px;" onclick="printLetter('${req.refNo}')">🖨️ Print</button>` : '-'}
+                    </td>
+                `;
+                tbody.appendChild(tr);
+            });
+
+            document.getElementById('stat-total').innerText = total;
+            document.getElementById('stat-pending').innerText = pend;
+            document.getElementById('stat-approved').innerText = app;
+            document.getElementById('stat-rejected').innerText = rej;
+        }
+
+        function loadMgmtStudents() {
+            const tbody = document.getElementById('mgmt-students-body');
+            tbody.innerHTML = '';
+            const students = mockDB.students || [];
+            if (students.length === 0) {
+                tbody.innerHTML = '<tr><td colspan="8" style="text-align:center; color:#888;">No registered students yet.</td></tr>';
+                return;
+            }
+            students.forEach(s => {
+                const tr = document.createElement('tr');
+                tr.innerHTML = `<td>${s.rollNo}</td><td>${s.name}</td><td>${s.roomNo}</td><td>${s.dept}</td><td>${s.year}</td><td>${s.phone}</td><td>${s.email}</td><td><button class="btn-danger" style="font-size:11px; padding:4px 8px;" onclick="deleteUser('student', '${s.rollNo}')">🗑️ Delete</button></td>`;
+                tbody.appendChild(tr);
+            });
+        }
+
+        async function loadMgmtRoleView(role, tbodyId, blockFilter) {
+            const res = await callAPI('getRequests', { role: 'management' });
+            const tbody = document.getElementById(tbodyId);
+            tbody.innerHTML = '';
+            if (!res.success || res.data.length === 0) {
+                tbody.innerHTML = '<tr><td colspan="7" style="text-align:center; color:#888;">No requests found.</td></tr>';
+                return;
+            }
+            currentRequests = res.data;
+            let requests = res.data;
+            // Filter by block if specified
+            if (blockFilter && blockFilter !== 'ALL') {
+                requests = requests.filter(r => r.block === blockFilter);
+            }
+            if (requests.length === 0) {
+                tbody.innerHTML = `<tr><td colspan="7" style="text-align:center; color:#888;">No requests found for Block ${blockFilter}.</td></tr>`;
+                return;
+            }
+            requests.forEach(req => {
+                const approvalStatus = req.approvals ? (req.approvals[role] || 'Pending') : 'Pending';
+                const statusClass = approvalStatus.toLowerCase();
+                const blockBadge = req.block ? `<span style="background:${req.block === 'D' ? '#003087' : '#CC0000'}; color:#fff; padding:2px 7px; border-radius:10px; font-size:11px;">${req.block} Block</span>` : '-';
+                const tr = document.createElement('tr');
+                tr.innerHTML = `
+                    <td>${req.refNo}</td>
+                    <td>${req.name}<br><small>${req.rollNo}</small></td>
+                    <td>${blockBadge}</td>
+                    <td>${req.place}</td>
+                    <td style="font-size:12px;">${new Date(req.goingDate).toLocaleDateString()} → ${new Date(req.returnDate).toLocaleDateString()}</td>
+                    <td><span class="badge ${statusClass}">${approvalStatus}</span></td>
+                    <td>
+                        ${approvalStatus === 'Pending' ? `
+                        <button class="btn-success" style="font-size:11px; padding:4px 8px;" onclick="adminApproveRole('${req.refNo}','${role}')">✅ Approve</button>
+                        <button class="btn-danger" style="font-size:11px; padding:4px 8px; margin-top:4px;" onclick="adminRejectReq('${req.refNo}')">❌ Reject</button>
+                        ` : `<span style="color:#888; font-size:12px;">Already ${approvalStatus}</span>`}
+                        ${req.status === 'Approved' ? `<br><button class="btn-success" style="font-size:11px; padding:4px 8px; margin-top:4px;" onclick="printLetter('${req.refNo}')">🖨️ Print</button>` : ''}
+                    </td>
+                `;
+                tbody.appendChild(tr);
+            });
+        }
+
+        async function adminApproveRole(refNo, role) {
+            if (!confirm(`Approve as ${role.replace('_', ' ')} for ${refNo}?`)) return;
+            const prev = currentUser.role;
+            currentUser.role = role; // temporarily spoof role for approval
+            await callAPI('updateStatus', { refNo, status: 'Approved', role });
+            currentUser.role = prev;
+            const tabMap = { floor_incharge: 'floor', warden: 'warden', hostel_incharge: 'hostel' };
+            loadMgmtRoleView(role, 'mgmt-' + tabMap[role] + '-body');
+        }
+
+        async function adminRejectReq(refNo) {
+            const reason = prompt('Enter rejection reason:');
+            if (!reason) return;
+            await callAPI('updateStatus', { refNo, status: 'Rejected', rejectReason: reason, role: currentUser.role });
+            switchMgmtTab('overview');
+        }
+
+        async function deleteUser(type, id) {
+            if (!confirm(`Are you sure you want to delete this ${type}? This cannot be undone.`)) return;
+            const res = await callAPI('deleteUser', { type, id });
+            if (res.success) {
+                if (type === 'student') loadMgmtStudents();
+                else loadMgmtStaff();
+            } else {
+                alert("Failed to delete user.");
+            }
+        }
+
+        function loadMgmtStaff() {
+            const tbody = document.getElementById('mgmt-staff-body');
+            tbody.innerHTML = '';
+            const staff = mockDB.staff || [];
+            if (staff.length === 0) {
+                tbody.innerHTML = '<tr><td colspan="7" style="text-align:center; color:#888;">No staff registered yet.</td></tr>';
+                return;
+            }
+            staff.forEach(s => {
+                const tr = document.createElement('tr');
+                const blockBadge = s.block ? `<span style="background:${s.block === 'D' ? '#003087' : '#CC0000'}; color:#fff; padding:2px 7px; border-radius:10px; font-size:11px;">${s.block} Block</span>` : '-';
+                tr.innerHTML = `<td>${s.staffId || '-'}</td><td>${s.name}</td><td>${s.username}</td><td><span class="badge pending">${(s.role || '').replace('_', ' ')}</span></td><td>${blockBadge}</td><td>${s.floor || '-'}</td><td><button class="btn-danger" style="font-size:11px; padding:4px 8px;" onclick="deleteUser('staff', '${s.username}')">🗑️ Delete</button></td>`;
+                tbody.appendChild(tr);
+            });
+        }
+
+        function downloadExcel() {
+            // Simplified CSV download logic
+            const table = document.querySelector("#view-management table");
+            let csv = [];
+            for (let i = 0; i < table.rows.length; i++) {
+                let row = [], cols = table.rows[i].querySelectorAll("td, th");
+                for (let j = 0; j < cols.length; j++)
+                    row.push('"' + cols[j].innerText.replace(/"/g, '""').replace(/\n/g, " ") + '"');
+                csv.push(row.join(","));
+            }
+            const date = new Date().toISOString().split('T')[0];
+            const csvFile = new Blob([csv.join("\n")], { type: "text/csv" });
+            const downloadLink = document.createElement("a");
+            downloadLink.download = `KIET-Outing-Report-${date}.csv`;
+            downloadLink.href = window.URL.createObjectURL(csvFile);
+            downloadLink.style.display = "none";
+            document.body.appendChild(downloadLink);
+            downloadLink.click();
+            document.body.removeChild(downloadLink);
+        }
+
+        function toggleAdminBlockField() {
+            const role = document.getElementById('admin-reg-role').value;
+            const blockField = document.getElementById('admin-block-field');
+            const floorField = document.getElementById('admin-floor-field');
+            const needsBlock = role === 'floor_incharge' || role === 'warden';
+            blockField.style.display = needsBlock ? 'block' : 'none';
+            if (floorField) floorField.style.display = role === 'floor_incharge' ? 'block' : 'none';
+        }
+
+        function openStaffModal() {
+            document.getElementById('modal-staff').style.display = 'flex';
+            toggleAdminBlockField(); // set initial state
+        }
+
+        async function registerStaffByAdmin() {
+            const role = document.getElementById('admin-reg-role').value;
+            const staffId = document.getElementById('admin-reg-staff-id').value.trim();
+            const name = document.getElementById('admin-reg-name').value.trim();
+            const username = document.getElementById('admin-reg-username').value.trim();
+            const password = document.getElementById('admin-reg-pass').value.trim();
+            const needsBlock = role === 'floor_incharge' || role === 'warden';
+            const block = needsBlock ? document.getElementById('admin-reg-block').value : '';
+            let floor = (role === 'floor_incharge') ? document.getElementById('admin-reg-floor').value : '';
+            const part = (role === 'floor_incharge') ? document.getElementById('admin-reg-part').value : '';
+            if (floor && part) floor = `${floor} - ${part}`;
+
+            if (!staffId || !name || !username || !password) return alert("Fill all fields");
+            if (needsBlock && !block) return alert("Please select a Block for this staff member.");
+
+            const payload = { role, staffId, name, username, password, block, floor };
+
+            const res = await callAPI('register', payload);
+            if (res.success) {
+                alert("Staff member registered successfully!");
+                closeModal('modal-staff');
+                document.getElementById('admin-reg-staff-id').value = '';
+                document.getElementById('admin-reg-name').value = '';
+                document.getElementById('admin-reg-username').value = '';
+                document.getElementById('admin-reg-pass').value = '';
+            } else {
+                alert("Failed: " + res.message);
+            }
+        }
+
+        // ================= CHAT SYSTEM =================
+        function openChat(refNo) {
+            currentChatRef = refNo;
+            document.getElementById('chat-ref-display').innerText = refNo;
+            document.getElementById('modal-chat').style.display = 'flex';
+            loadMessages();
+            chatInterval = setInterval(loadMessages, 15000); // 15s poll
+        }
+
+        function closeChat() {
+            clearInterval(chatInterval);
+            currentChatRef = null;
+            document.getElementById('modal-chat').style.display = 'none';
+        }
+
+        async function loadMessages() {
+            if (!currentChatRef) return;
+            const res = await callAPI('getMessages', { refNo: currentChatRef });
+            if (!res.success) return;
+
+            const box = document.getElementById('chat-messages');
+            box.innerHTML = '';
+            res.data.forEach(msg => {
+                const div = document.createElement('div');
+                const isStudent = msg.senderRole === 'student';
+                div.className = `chat-bubble ${isStudent ? 'student' : 'warden'}`;
+                div.innerHTML = `<strong>${msg.senderName}</strong> <span style="font-size:10px; opacity:0.8;">${msg.timestamp}</span><br>${msg.message}`;
+                box.appendChild(div);
+            });
+            box.scrollTop = box.scrollHeight;
+        }
+
+        async function sendChatMessage() {
+            const input = document.getElementById('chat-input');
+            const message = input.value.trim();
+            if (!message || !currentChatRef) return;
+
+            input.value = '';
+            await callAPI('sendMessage', {
+                refNo: currentChatRef,
+                senderRole: currentUser.role,
+                senderName: currentUser.data.name || currentUser.data.username || "Operator",
+                message
+            });
+            loadMessages();
+        }
+
+    </script>
+</body>
+
+</html>
