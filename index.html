@@ -194,6 +194,7 @@
                 <h2>🛡️ Management Admin Panel</h2>
                 <div>
                     <button class="btn-primary" onclick="openStaffModal()">+ Register Staff</button>
+                    <button class="btn-success" onclick="refreshMgmtCounts(); loadManagementDashboard();" style="background:#6366f1;">🔄 Refresh Data</button>
                     <button class="btn-success" onclick="downloadExcel()">⬇️ Download Report</button>
                 </div>
             </div>
@@ -202,12 +203,12 @@
             <div class="mgmt-tabs">
                 <button class="mgmt-tab active" id="tab-overview" onclick="switchMgmtTab('overview')">📊
                     Overview</button>
-                <button class="mgmt-tab" id="tab-students" onclick="switchMgmtTab('students')">🎓 Students</button>
+                <button class="mgmt-tab" id="tab-students" onclick="switchMgmtTab('students')">🎓 Students <span id="badge-count-students" class="tab-badge">0</span></button>
                 <button class="mgmt-tab" id="tab-floor" onclick="switchMgmtTab('floor')">🏠 Floor Incharge View</button>
                 <button class="mgmt-tab" id="tab-warden" onclick="switchMgmtTab('warden')">👨‍💼 Warden View</button>
                 <button class="mgmt-tab" id="tab-hostel" onclick="switchMgmtTab('hostel')">🏢 Hostel Incharge
                     View</button>
-                <button class="mgmt-tab" id="tab-staff" onclick="switchMgmtTab('staff')">👥 Registered Staff</button>
+                <button class="mgmt-tab" id="tab-staff" onclick="switchMgmtTab('staff')">👥 Registered Staff <span id="badge-count-staff" class="tab-badge">0</span></button>
             </div>
 
             <!-- Tab: Overview -->
@@ -228,6 +229,15 @@
                     <div class="card">
                         <h3>Rejected</h3>
                         <h2 id="stat-rejected" style="color: var(--primary-red)">0</h2>
+                </div>
+                <div class="grid-layout" style="margin-bottom: 20px;">
+                    <div class="card" style="border-left: 4px solid #10b981;">
+                        <h3>Total Students</h3>
+                        <h2 id="stat-students" style="color: #10b981">0</h2>
+                    </div>
+                    <div class="card" style="border-left: 4px solid #6366f1;">
+                        <h3>Total Staff</h3>
+                        <h2 id="stat-staff" style="color: #6366f1">0</h2>
                     </div>
                 </div>
                 <div style="overflow-x: auto;">
@@ -250,7 +260,12 @@
 
             <!-- Tab: Students -->
             <div id="mgmt-students" class="mgmt-panel hidden">
-                <h3 style="margin-bottom:15px;">All Registered Students</h3>
+                <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:15px;">
+                    <h3 style="margin:0;">All Registered Students</h3>
+                    <input type="text" id="mgmt-search-stu" placeholder="🔍 Search Students..." 
+                        onkeyup="filterTable('mgmt-search-stu', 'mgmt-students-body')"
+                        style="padding: 8px; border-radius: 6px; border: 1px solid #ccc; width: 250px;">
+                </div>
                 <div style="overflow-x: auto;">
                     <table>
                         <thead>
@@ -349,9 +364,13 @@
                 </div>
             </div>
 
-            <!-- Tab: Registered Staff -->
             <div id="mgmt-staff" class="mgmt-panel hidden">
-                <h3 style="margin-bottom:15px;">All Registered Staff Members</h3>
+                <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:15px;">
+                    <h3 style="margin:0;">All Registered Staff Members</h3>
+                    <input type="text" id="mgmt-search-staff" placeholder="🔍 Search Staff..." 
+                        onkeyup="filterTable('mgmt-search-staff', 'mgmt-staff-body')"
+                        style="padding: 8px; border-radius: 6px; border: 1px solid #ccc; width: 250px;">
+                </div>
                 <div style="overflow-x: auto;">
                     <table>
                         <thead>
@@ -362,6 +381,7 @@
                                 <th>Role</th>
                                 <th>Block</th>
                                 <th>Floor</th>
+                                <th>Registered By</th>
                                 <th>Actions</th>
                             </tr>
                         </thead>
@@ -661,7 +681,7 @@
                 }
                 // ---- SUBMIT OUTING ----
                 else if (action === 'submitOuting') {
-                    const refNo = "KIET-OUT-" + Math.floor(Math.random() * 10000);
+                    const refNo = "KIET-OUT-" + Date.now() + "-" + Math.floor(1000 + Math.random() * 9000);
                     const newReq = { refNo, ...payload, status: "Pending", approvals: { floor_incharge: 'Pending', warden: 'Pending', hostel_incharge: 'Pending' }, submittedAt: new Date().toISOString() };
                     await fbDB.ref('requests/' + fbKey(refNo)).set(newReq);
                     return { success: true };
@@ -1240,11 +1260,18 @@
 
             currentRequests = res.data;
 
+            if (!res.success || !res.data) {
+                tbody.innerHTML = '<tr><td colspan="7" style="text-align:center; color:#888;">No requests found or error loading data.</td></tr>';
+                return;
+            }
+
+            currentRequests = res.data;
+
             let total = 0, pend = 0, app = 0, rej = 0;
-            const tbody = document.getElementById('management-table-body');
             tbody.innerHTML = '';
 
-            res.data.reverse().forEach(req => {
+            const requests = [...res.data].reverse();
+            requests.forEach(req => {
                 total++;
                 if (req.status === 'Pending') pend++;
                 if (req.status === 'Approved') app++;
@@ -1269,26 +1296,52 @@
             document.getElementById('stat-pending').innerText = pend;
             document.getElementById('stat-approved').innerText = app;
             document.getElementById('stat-rejected').innerText = rej;
+
+            refreshMgmtCounts();
+        }
+
+        async function refreshMgmtCounts() {
+            // Load counts for students and staff
+            if (isFirebaseReady() && fbDB) {
+                const stuSnap = await fbDB.ref('students').once('value');
+                const stuCount = stuSnap.exists() ? Object.keys(stuSnap.val()).length : 0;
+                if (document.getElementById('stat-students')) document.getElementById('stat-students').innerText = stuCount;
+                if (document.getElementById('badge-count-students')) document.getElementById('badge-count-students').innerText = stuCount;
+
+                const staffSnap = await fbDB.ref('staff').once('value');
+                const staffCount = staffSnap.exists() ? Object.keys(staffSnap.val()).length : 0;
+                if (document.getElementById('stat-staff')) document.getElementById('stat-staff').innerText = staffCount;
+                if (document.getElementById('badge-count-staff')) document.getElementById('badge-count-staff').innerText = staffCount;
+            }
         }
 
         async function loadMgmtStudents() {
             const tbody = document.getElementById('mgmt-students-body');
-            tbody.innerHTML = '<tr><td colspan="9" style="text-align:center; color:#888;">Loading...</td></tr>';
-            let students = [];
-            if (isFirebaseReady() && fbDB) {
-                const snap = await fbDB.ref('students').once('value');
-                if (snap.exists()) snap.forEach(c => students.push(c.val()));
+            if (!tbody) return;
+            tbody.innerHTML = '<tr><td colspan="9" style="text-align:center; color:#888;">Loading Students...</td></tr>';
+            
+            try {
+                let students = [];
+                if (isFirebaseReady() && fbDB) {
+                    const snap = await fbDB.ref('students').once('value');
+                    if (snap.exists()) snap.forEach(c => students.push(c.val()));
+                }
+                
+                tbody.innerHTML = '';
+                if (students.length === 0) {
+                    tbody.innerHTML = '<tr><td colspan="9" style="text-align:center; color:#888;">No registered students yet.</td></tr>';
+                    return;
+                }
+                
+                students.forEach(s => {
+                    const tr = document.createElement('tr');
+                    tr.innerHTML = `<td>${s.rollNo}</td><td>${s.name}</td><td>${s.block || '-'}</td><td>${s.roomNo || '-'}</td><td>${s.dept || '-'}</td><td>${s.year || '-'}</td><td>${s.phone || '-'}</td><td>${s.email || '-'}</td><td><button class="btn-danger" style="font-size:11px; padding:4px 8px;" onclick="deleteUser('student', '${s.rollNo}')">🗑️ Delete</button></td>`;
+                    tbody.appendChild(tr);
+                });
+            } catch (err) {
+                console.error("Load Students Error:", err);
+                tbody.innerHTML = '<tr><td colspan="9" style="text-align:center; color:red;">Error loading students.</td></tr>';
             }
-            tbody.innerHTML = '';
-            if (students.length === 0) {
-                tbody.innerHTML = '<tr><td colspan="9" style="text-align:center; color:#888;">No registered students yet.</td></tr>';
-                return;
-            }
-            students.forEach(s => {
-                const tr = document.createElement('tr');
-                tr.innerHTML = `<td>${s.rollNo}</td><td>${s.name}</td><td>${s.block || '-'}</td><td>${s.roomNo}</td><td>${s.dept}</td><td>${s.year}</td><td>${s.phone}</td><td>${s.email}</td><td><button class="btn-danger" style="font-size:11px; padding:4px 8px;" onclick="deleteUser('student', '${s.rollNo}')">🗑️ Delete</button></td>`;
-                tbody.appendChild(tr);
-            });
         }
 
         async function loadMgmtRoleView(role, tbodyId, blockFilter) {
@@ -1356,6 +1409,7 @@
             if (res.success) {
                 if (type === 'student') loadMgmtStudents();
                 else loadMgmtStaff();
+                refreshMgmtCounts();
             } else {
                 alert("Failed to delete user.");
             }
@@ -1363,23 +1417,49 @@
 
         async function loadMgmtStaff() {
             const tbody = document.getElementById('mgmt-staff-body');
-            tbody.innerHTML = '<tr><td colspan="7" style="text-align:center; color:#888;">Loading...</td></tr>';
-            let staff = [];
-            if (isFirebaseReady() && fbDB) {
-                const snap = await fbDB.ref('staff').once('value');
-                if (snap.exists()) snap.forEach(c => staff.push(c.val()));
+            if (!tbody) return;
+            tbody.innerHTML = '<tr><td colspan="8" style="text-align:center; color:#888;">Loading Staff...</td></tr>';
+            
+            try {
+                let staff = [];
+                if (isFirebaseReady() && fbDB) {
+                    const snap = await fbDB.ref('staff').once('value');
+                    if (snap.exists()) {
+                        snap.forEach(c => {
+                            const val = c.val();
+                            if (val) staff.push(val);
+                        });
+                    }
+                }
+                
+                tbody.innerHTML = '';
+                if (staff.length === 0) {
+                    tbody.innerHTML = '<tr><td colspan="8" style="text-align:center; color:#888;">No staff records found in database.</td></tr>';
+                    return;
+                }
+                
+                staff.forEach(s => {
+                    const tr = document.createElement('tr');
+                    const blockVal = s.block || '-';
+                    const blockBadge = (blockVal !== '-') ? `<span style="background:${blockVal === 'D' ? '#003087' : '#CC0000'}; color:#fff; padding:2px 7px; border-radius:10px; font-size:11px;">${blockVal} Block</span>` : '-';
+                    const roleName = String(s.role || '').replace(/_/g, ' ');
+                    
+                    tr.innerHTML = `
+                        <td>${s.staffId || '-'}</td>
+                        <td>${s.name || 'No Name'}</td>
+                        <td>${s.username || '-'}</td>
+                        <td><span class="badge pending">${roleName || 'Staff'}</span></td>
+                        <td>${blockBadge}</td>
+                        <td>${s.floor || '-'}</td>
+                        <td style="font-size:12px; color:#666;">${s.registeredBy || 'Self'}</td>
+                        <td><button class="btn-danger" style="font-size:11px; padding:4px 8px;" onclick="deleteUser('staff', '${s.username || s.staffId}')">🗑️ Delete</button></td>
+                    `;
+                    tbody.appendChild(tr);
+                });
+            } catch (err) {
+                console.error("Load Staff Error:", err);
+                tbody.innerHTML = '<tr><td colspan="8" style="text-align:center; color:red;">Error displaying staff list. Please refresh.</td></tr>';
             }
-            tbody.innerHTML = '';
-            if (staff.length === 0) {
-                tbody.innerHTML = '<tr><td colspan="7" style="text-align:center; color:#888;">No staff registered yet.</td></tr>';
-                return;
-            }
-            staff.forEach(s => {
-                const tr = document.createElement('tr');
-                const blockBadge = s.block ? `<span style="background:${s.block === 'D' ? '#003087' : '#CC0000'}; color:#fff; padding:2px 7px; border-radius:10px; font-size:11px;">${s.block} Block</span>` : '-';
-                tr.innerHTML = `<td>${s.staffId || '-'}</td><td>${s.name}</td><td>${s.username}</td><td><span class="badge pending">${(s.role || '').replace('_', ' ')}</span></td><td>${blockBadge}</td><td>${s.floor || '-'}</td><td><button class="btn-danger" style="font-size:11px; padding:4px 8px;" onclick="deleteUser('staff', '${s.username}')">🗑️ Delete</button></td>`;
-                tbody.appendChild(tr);
-            });
         }
 
         function downloadExcel() {
@@ -1432,7 +1512,10 @@
             if (!staffId || !name || !username || !password) return alert("Fill all fields");
             if (needsBlock && !block) return alert("Please select a Block for this staff member.");
 
-            const payload = { role, staffId, name, username, password, block, floor };
+            const payload = { 
+                role, staffId, name, username, password, block, floor,
+                registeredBy: currentUser ? (currentUser.data.name || currentUser.data.username) : 'System Admin' 
+            };
 
             const res = await callAPI('register', payload);
             if (res.success) {
@@ -1442,6 +1525,8 @@
                 document.getElementById('admin-reg-name').value = '';
                 document.getElementById('admin-reg-username').value = '';
                 document.getElementById('admin-reg-pass').value = '';
+                loadMgmtStaff(); // Refresh list
+                refreshMgmtCounts(); // Refresh badges
             } else {
                 alert("Failed: " + res.message);
             }
